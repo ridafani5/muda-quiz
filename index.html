@@ -560,6 +560,31 @@
       border-radius: 14px;
       border: 2px solid #FFE5EC;
     }
+
+    /* Modal Konfirmasi Reset (Custom, tanpa alert/confirm bawaan) */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(43, 45, 66, 0.55);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 420px;
+      background: #FFFFFF;
+      border-radius: 28px;
+      padding: 26px 22px;
+      text-align: center;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+      border: 4px solid #FFE5EC;
+      animation: popIn 0.25s ease;
+    }
   </style>
 </head>
 <body>
@@ -665,9 +690,12 @@
       <div class="admin-actions">
         <button class="admin-toggle-btn" style="background:#E5E3FF; border-color:#C5C0FF; box-shadow:0 4px 0 #A8A2FF;" onclick="fetchLeaderboard()">🔄 Refresh</button>
         <button class="admin-toggle-btn" style="background:#D1FAE5; border-color:#6EE7B7; box-shadow:0 4px 0 #34D399;" onclick="openSpreadsheetAdmin()">📊 Database</button>
+        <button class="admin-toggle-btn" style="background:#FFCCD5; border-color:#FF8FA3; box-shadow:0 4px 0 #E04362; color:#9B1C31;" onclick="showResetModal()">🗑️ Reset Data</button>
         <button class="admin-toggle-btn" style="background:#FFE5EC; border-color:#FFB3C1; box-shadow:0 4px 0 #FF8FA3;" onclick="logoutAdmin()">🚪 Keluar</button>
       </div>
     </div>
+
+    <div id="adminResetNotice" class="sync-status hidden" style="display:block; text-align:center; margin-bottom:14px;"></div>
 
     <div class="stats-row">
       <div class="stat-mini">
@@ -685,11 +713,26 @@
     </div>
   </div>
 
+  <!-- MODAL KONFIRMASI RESET DATA -->
+  <div class="modal-overlay hidden" id="resetModal">
+    <div class="modal-box">
+      <div style="font-size:3rem; margin-bottom:8px;">⚠️</div>
+      <h2 style="font-family:'Fredoka',sans-serif; font-size:1.4rem; margin-bottom:8px;">Reset Semua Data Kuis?</h2>
+      <p style="font-size:0.92rem; color:var(--text-muted); line-height:1.5; margin-bottom:18px;">
+        Seluruh data peserta di Spreadsheet akan dihapus agar bisa mulai dari awal untuk hari ini. Header tabel tetap aman.
+      </p>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button type="button" class="btn-secondary" style="margin-top:0;" onclick="closeResetModal()">Batal</button>
+        <button type="button" class="btn-primary" id="confirmResetBtn" style="margin-top:0;" onclick="executeResetData()">Ya, Hapus Semua</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // KONFIGURASI PENTING PANITIA / ADMIN
     // =========================================================================
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz2wycT65scSZDJ-shLW8cRR8zfOaFRIl4l6QBtKGDMvT9Ryi4WUR7WtZo_Hlcq1zhIKg/exec";
+    const APPS_SCRIPT_URL = "TEMPEL_URL_APPS_SCRIPT_ANDA_DISINI";
     const ADMIN_PIN = "MUDA2026"; // Harus sama dengan ADMIN_PIN di Google Apps Script
     const SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/1rYbOAAUnaQVsWg0m7spkp6nkB0ONO92tXRjkaqyRKNA/edit";
 
@@ -984,6 +1027,50 @@
     function openSpreadsheetAdmin() {
       if (!isAdminAuthenticated) return;
       window.open(SPREADSHEET_URL, "_blank", "noopener,noreferrer");
+    }
+
+    function showResetModal() {
+      if (!isAdminAuthenticated) return;
+      document.getElementById("resetModal").classList.remove("hidden");
+    }
+
+    function closeResetModal() {
+      document.getElementById("resetModal").classList.add("hidden");
+    }
+
+    async function executeResetData() {
+      if (!isAdminAuthenticated) return;
+      const btn = document.getElementById("confirmResetBtn");
+      const notice = document.getElementById("adminResetNotice");
+
+      btn.disabled = true;
+      btn.textContent = "Menghapus...";
+
+      try {
+        const res = await fetch(`${APPS_SCRIPT_URL}?action=reset&pin=${encodeURIComponent(verifiedPin)}`);
+        const data = await res.json();
+
+        closeResetModal();
+        notice.classList.remove("hidden");
+
+        if (data.status === "success") {
+          notice.textContent = "✅ Semua data berhasil direset! Kuis siap dimulai dari awal.";
+          notice.className = "sync-status saved";
+          fetchLeaderboard();
+        } else {
+          notice.textContent = `❌ Gagal mereset: ${data.message || "Terjadi kesalahan"}`;
+          notice.className = "sync-status";
+        }
+      } catch (err) {
+        closeResetModal();
+        notice.classList.remove("hidden");
+        notice.textContent = "❌ Gagal menghubungi server Apps Script.";
+        notice.className = "sync-status";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Ya, Hapus Semua";
+        setTimeout(() => notice.classList.add("hidden"), 4500);
+      }
     }
 
     async function fetchLeaderboard() {
